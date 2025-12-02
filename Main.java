@@ -1,5 +1,3 @@
-// Proyecto Final
-
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.IOException;
@@ -10,7 +8,10 @@ public class Main {
     // Tipos de colecciones
     enum CollectionType { SMALL_100, BIG_50K, BIG_100K, BIG_100K_1_TO_5 }
 
-    // Implementación mínima tipo ArrayList sin usar java.util
+    // Modo de uso: arrays, arraylist, o mixto
+    enum Mode { ARRAYS, ARRAYLIST, MIXED }
+
+    // Implementacion de arraylist
     static class MyArrayList {
         private int[] data;
         private int size;
@@ -32,6 +33,8 @@ public class Main {
 
         public int get(int i) { return data[i]; }
 
+        public void set(int i, int v) { data[i] = v; }
+
         public int size() { return size; }
 
         public int[] toArray() {
@@ -45,9 +48,16 @@ public class Main {
             for (int i = 0; i < arr.length; i++) a.add(arr[i]);
             return a;
         }
+
+
+        public void replaceFromArray(int[] arr) {
+            if (data.length < arr.length) data = new int[arr.length];
+            for (int i = 0; i < arr.length; i++) data[i] = arr[i];
+            size = arr.length;
+        }
     }
 
-    // Métricas por algoritmo, con conteo por tipo
+    // Métricas por algoritmo
     static class Metrics {
         private long completedCollections = 0;
         private long totalTimeMs = 0;
@@ -105,7 +115,7 @@ public class Main {
             }
         }
 
-        // Selection Sort
+        //
         public static void selectionSort(int[] a) {
             int n = a.length;
             for (int i = 0; i < n - 1; i++) {
@@ -117,7 +127,7 @@ public class Main {
             }
         }
 
-        // Insertion Sort
+        //
         public static void insertionSort(int[] a) {
             int n = a.length;
             for (int i = 1; i < n; i++) {
@@ -131,7 +141,7 @@ public class Main {
             }
         }
 
-        // Merge Sort
+        //
         public static void mergeSort(int[] a) {
             if (a.length < 2) return;
             int[] aux = new int[a.length];
@@ -157,7 +167,7 @@ public class Main {
             for (k = left; k <= right; k++) a[k] = aux[k];
         }
 
-        // Quick Sort
+        //
         public static void quickSort(int[] a) {
             quickRec(a, 0, a.length - 1);
         }
@@ -182,7 +192,7 @@ public class Main {
             return i;
         }
 
-        // Heap Sort
+        //
         public static void heapSort(int[] a) {
             int n = a.length;
             for (int i = n / 2 - 1; i >= 0; i--) heapify(a, n, i);
@@ -203,23 +213,60 @@ public class Main {
                 heapify(a, n, largest);
             }
         }
+
+        //
+        public static void bubbleSort(MyArrayList list) {
+            int[] a = list.toArray();
+            bubbleSort(a);
+            list.replaceFromArray(a);
+        }
+        public static void selectionSort(MyArrayList list) {
+            int[] a = list.toArray();
+            selectionSort(a);
+            list.replaceFromArray(a);
+        }
+        public static void insertionSort(MyArrayList list) {
+            int[] a = list.toArray();
+            insertionSort(a);
+            list.replaceFromArray(a);
+        }
+        public static void mergeSort(MyArrayList list) {
+            int[] a = list.toArray();
+            mergeSort(a);
+            list.replaceFromArray(a);
+        }
+        public static void quickSort(MyArrayList list) {
+            int[] a = list.toArray();
+            quickSort(a);
+            list.replaceFromArray(a);
+        }
+        public static void heapSort(MyArrayList list) {
+            int[] a = list.toArray();
+            heapSort(a);
+            list.replaceFromArray(a);
+        }
     }
 
-    // Worker genérico
+    //
     static abstract class SortWorker extends Thread {
         protected Metrics metrics;
         protected long endTimeMs;
         protected SecureRandom rnd = new SecureRandom();
+        protected Mode mode;
 
-        public SortWorker(String name, Metrics m, long endTimeMs) {
+        public SortWorker(String name, Metrics m, long endTimeMs, Mode mode) {
             super(name);
             this.metrics = m;
             this.endTimeMs = endTimeMs;
+            this.mode = mode;
         }
 
+        //
         protected abstract void sortArray(int[] arr);
+        //
+        protected abstract void sortArrayList(MyArrayList list);
 
-        protected int[] generateCollection(CollectionType t) {
+        protected int[] generateArray(CollectionType t) {
             switch (t) {
                 case SMALL_100: return genRandomArray(100, Integer.MAX_VALUE);
                 case BIG_50K: return genRandomArray(50_000, Integer.MAX_VALUE);
@@ -227,6 +274,11 @@ public class Main {
                 case BIG_100K_1_TO_5: return genRandomArray(100_000, 5);
                 default: return new int[0];
             }
+        }
+
+        protected MyArrayList generateArrayList(CollectionType t) {
+            int[] arr = generateArray(t);
+            return MyArrayList.fromArray(arr);
         }
 
         private int[] genRandomArray(int n, int maxVal) {
@@ -248,47 +300,97 @@ public class Main {
                     CollectionType.BIG_100K_1_TO_5
             };
             int idx = 0;
-            boolean useArray = true;
+            boolean useArray = true; // solo para modo MIXED
             while (System.currentTimeMillis() < endTimeMs && !Thread.currentThread().isInterrupted()) {
                 CollectionType t = types[idx % types.length];
                 idx++;
-                int[] arr = generateCollection(t);
 
-                // Simular uso de ArrayList alternando
-                if (!useArray) {
-                    MyArrayList list = MyArrayList.fromArray(arr);
-                    arr = list.toArray();
+                if (mode == Mode.ARRAYS) {
+                    int[] arr = generateArray(t);
+                    long start = System.currentTimeMillis();
+                    try {
+                        sortArray(arr);
+                    } catch (Throwable tr) {
+                        System.err.println("Error en " + getName() + " sobre array: " + tr.getMessage());
+                        break;
+                    }
+                    long end = System.currentTimeMillis();
+                    metrics.addResult(t, end - start);
+                } else if (mode == Mode.ARRAYLIST) {
+                    MyArrayList list = generateArrayList(t);
+                    long start = System.currentTimeMillis();
+                    try {
+                        sortArrayList(list);
+                    } catch (Throwable tr) {
+                        System.err.println("Error en " + getName() + " sobre ArrayList: " + tr.getMessage());
+                        break;
+                    }
+                    long end = System.currentTimeMillis();
+                    metrics.addResult(t, end - start);
+                } else { // MIXED
+                    if (useArray) {
+                        int[] arr = generateArray(t);
+                        long start = System.currentTimeMillis();
+                        try {
+                            sortArray(arr);
+                        } catch (Throwable tr) {
+                            System.err.println("Error en " + getName() + " sobre array: " + tr.getMessage());
+                            break;
+                        }
+                        long end = System.currentTimeMillis();
+                        metrics.addResult(t, end - start);
+                    } else {
+                        MyArrayList list = generateArrayList(t);
+                        long start = System.currentTimeMillis();
+                        try {
+                            sortArrayList(list);
+                        } catch (Throwable tr) {
+                            System.err.println("Error en " + getName() + " sobre ArrayList: " + tr.getMessage());
+                            break;
+                        }
+                        long end = System.currentTimeMillis();
+                        metrics.addResult(t, end - start);
+                    }
+                    useArray = !useArray;
                 }
 
-                long start = System.currentTimeMillis();
-                try {
-                    sortArray(arr);
-                } catch (StackOverflowError soe) {
-                    System.err.println("StackOverflow en " + getName() + " al ordenar tamaño " + arr.length);
-                    break;
-                } catch (Throwable tr) {
-                    System.err.println("Error en " + getName() + ": " + tr.getMessage());
-                    break;
-                }
-                long end = System.currentTimeMillis();
-
-                metrics.addResult(t, end - start);
-
-                useArray = !useArray;
-
-                // breathe
+                //
                 try { Thread.sleep(1); } catch (InterruptedException ie) { break; }
             }
         }
     }
 
-    // Workers concretos
-    static class BubbleWorker extends SortWorker { public BubbleWorker(Metrics m, long endTimeMs) { super("Bubble", m, endTimeMs); } protected void sortArray(int[] arr) { Sorts.bubbleSort(arr); } }
-    static class SelectionWorker extends SortWorker { public SelectionWorker(Metrics m, long endTimeMs) { super("Selection", m, endTimeMs); } protected void sortArray(int[] arr) { Sorts.selectionSort(arr); } }
-    static class InsertionWorker extends SortWorker { public InsertionWorker(Metrics m, long endTimeMs) { super("Insertion", m, endTimeMs); } protected void sortArray(int[] arr) { Sorts.insertionSort(arr); } }
-    static class MergeWorker extends SortWorker { public MergeWorker(Metrics m, long endTimeMs) { super("Merge", m, endTimeMs); } protected void sortArray(int[] arr) { Sorts.mergeSort(arr); } }
-    static class QuickWorker extends SortWorker { public QuickWorker(Metrics m, long endTimeMs) { super("Quick", m, endTimeMs); } protected void sortArray(int[] arr) { Sorts.quickSort(arr); } }
-    static class HeapWorker extends SortWorker { public HeapWorker(Metrics m, long endTimeMs) { super("Heap", m, endTimeMs); } protected void sortArray(int[] arr) { Sorts.heapSort(arr); } }
+    //
+    static class BubbleWorker extends SortWorker {
+        public BubbleWorker(Metrics m, long endTimeMs, Mode mode) { super("Bubble", m, endTimeMs, mode); }
+        protected void sortArray(int[] arr) { Sorts.bubbleSort(arr); }
+        protected void sortArrayList(MyArrayList list) { Sorts.bubbleSort(list); }
+    }
+    static class SelectionWorker extends SortWorker {
+        public SelectionWorker(Metrics m, long endTimeMs, Mode mode) { super("Selection", m, endTimeMs, mode); }
+        protected void sortArray(int[] arr) { Sorts.selectionSort(arr); }
+        protected void sortArrayList(MyArrayList list) { Sorts.selectionSort(list); }
+    }
+    static class InsertionWorker extends SortWorker {
+        public InsertionWorker(Metrics m, long endTimeMs, Mode mode) { super("Insertion", m, endTimeMs, mode); }
+        protected void sortArray(int[] arr) { Sorts.insertionSort(arr); }
+        protected void sortArrayList(MyArrayList list) { Sorts.insertionSort(list); }
+    }
+    static class MergeWorker extends SortWorker {
+        public MergeWorker(Metrics m, long endTimeMs, Mode mode) { super("Merge", m, endTimeMs, mode); }
+        protected void sortArray(int[] arr) { Sorts.mergeSort(arr); }
+        protected void sortArrayList(MyArrayList list) { Sorts.mergeSort(list); }
+    }
+    static class QuickWorker extends SortWorker {
+        public QuickWorker(Metrics m, long endTimeMs, Mode mode) { super("Quick", m, endTimeMs, mode); }
+        protected void sortArray(int[] arr) { Sorts.quickSort(arr); }
+        protected void sortArrayList(MyArrayList list) { Sorts.quickSort(list); }
+    }
+    static class HeapWorker extends SortWorker {
+        public HeapWorker(Metrics m, long endTimeMs, Mode mode) { super("Heap", m, endTimeMs, mode); }
+        protected void sortArray(int[] arr) { Sorts.heapSort(arr); }
+        protected void sortArrayList(MyArrayList list) { Sorts.heapSort(list); }
+    }
 
     // Clase para ordenar resultados (nombre + métricas)
     static class AlgorithmResult {
@@ -299,8 +401,21 @@ public class Main {
 
     public static void main(String[] args) throws IOException, InterruptedException {
         BufferedReader br = new BufferedReader(new InputStreamReader(System.in));
-        System.out.println("=== Proyecto Final ===");
-        System.out.print("Ingresa el tiempo total de ejecución: ");
+        System.out.println("=== Proyecto Final  ===");
+        System.out.println("Modos disponibles:");
+        System.out.println("  1 - ARRAYS (solo int[])");
+        System.out.println("  2 - ARRAYLIST (solo MyArrayList)");
+        System.out.println("  3 - MIXED (alternar entre ambos)");
+        System.out.print("Elige modo (1/2/3) y pulsa Enter: ");
+        String modeLine = br.readLine();
+        Mode mode = Mode.MIXED;
+        if (modeLine != null && modeLine.trim().length() > 0) {
+            if (modeLine.trim().equals("1")) mode = Mode.ARRAYS;
+            else if (modeLine.trim().equals("2")) mode = Mode.ARRAYLIST;
+            else mode = Mode.MIXED;
+        }
+
+        System.out.print("Ingresa el tiempo total de ejecución (segundos), por ejemplo 60: ");
         String input = br.readLine();
         long seconds = 60;
         try {
@@ -322,12 +437,12 @@ public class Main {
         Metrics mHeap = new Metrics();
 
         // Crear y arrancar hilos
-        SortWorker wBubble = new BubbleWorker(mBubble, endTime);
-        SortWorker wSelection = new SelectionWorker(mSelection, endTime);
-        SortWorker wInsertion = new InsertionWorker(mInsertion, endTime);
-        SortWorker wMerge = new MergeWorker(mMerge, endTime);
-        SortWorker wQuick = new QuickWorker(mQuick, endTime);
-        SortWorker wHeap = new HeapWorker(mHeap, endTime);
+        SortWorker wBubble = new BubbleWorker(mBubble, endTime, mode);
+        SortWorker wSelection = new SelectionWorker(mSelection, endTime, mode);
+        SortWorker wInsertion = new InsertionWorker(mInsertion, endTime, mode);
+        SortWorker wMerge = new MergeWorker(mMerge, endTime, mode);
+        SortWorker wQuick = new QuickWorker(mQuick, endTime, mode);
+        SortWorker wHeap = new HeapWorker(mHeap, endTime, mode);
 
         wBubble.start();
         wSelection.start();
@@ -336,7 +451,7 @@ public class Main {
         wQuick.start();
         wHeap.start();
 
-        // Esperar al final del tiempo
+        // Esperar
         while (System.currentTimeMillis() < endTime) {
             try { Thread.sleep(200); } catch (InterruptedException ie) { break; }
         }
@@ -358,8 +473,8 @@ public class Main {
                 new AlgorithmResult("Heap Sort", mHeap)
         };
 
-        // Imprimir métricas detalladas
-        System.out.println("\n--- RESULTADOS (tiempo total = " + seconds + " s) ---\n");
+        // Imprimir métricas
+        System.out.println("\n--- RESULTADOS (modo=" + mode + ", tiempo total = " + seconds + " s) ---\n");
         for (int i = 0; i < results.length; i++) {
             AlgorithmResult r = results[i];
             printMetrics(r.name, r.metrics);
@@ -376,7 +491,7 @@ public class Main {
         }
         if (!any) System.out.println("  (ninguno completó todas las colecciones al menos una vez en el tiempo dado)");
 
-        // Ordenar por promedio (ascendente) usando simple bubble on small array
+        // Ordenar por promedio
         for (int i = 0; i < results.length - 1; i++) {
             for (int j = 0; j < results.length - 1 - i; j++) {
                 if (results[j].metrics.avgTime() > results[j + 1].metrics.avgTime()) {
@@ -394,7 +509,7 @@ public class Main {
                     i + 1, r.name, avgStr, r.metrics.getCompleted());
         }
 
-        System.out.println("\nFIN.");
+        System.out.println("\nFIN. Usa estos resultados para tu reporte y presentación.");
     }
 
     static void printMetrics(String name, Metrics m) {
@@ -410,4 +525,3 @@ public class Main {
         System.out.println();
     }
 }
-
